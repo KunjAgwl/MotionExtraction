@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Motion Extraction – Add Blend with Inverted Time‑Shifted Duplicate</title>
+  <style>
+    :root {
+      --bg: #0b0d10;
+      --panel: #12161b;
+      --ink: #e9eef5;
+      --muted: #9aa6b2;
+      --accent: #6ee7ff;
+      --accent-2: #a78bfa;
+      --danger: #ff6b6b;
+    }
+    html, body { height: 100%; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, "Helvetica Neue", Arial;
+      background: radial-gradient(1200px 800px at 80% -10%, #1b2430 0%, var(--bg) 50%);
+      color: var(--ink);
+      display: grid; grid-template-rows: auto 1fr auto;
+    }
+    header { padding: 16px 20px; display: flex; gap: 16px; align-items: center; border-bottom: 1px solid #1f2732; background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)); }
+    header h1 { font-size: 18px; margin: 0; letter-spacing: 0.2px; color: #f4f7fb; }
+    .pill { padding: 6px 10px; border-radius: 999px; background: #17202a; color: var(--muted); font-size: 12px; }
+
+    main { display: grid; grid-template-columns: 320px 1fr; gap: 18px; padding: 18px; }
+
+    .panel { background: var(--panel); border: 1px solid #1f2732; border-radius: 16px; box-shadow: 0 10px 20px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.03); }
+    .controls { padding: 16px; display: grid; gap: 14px; align-content: start; }
+    .controls h2 { margin: 0 0 6px; font-size: 14px; color: #e2e8f0; font-weight: 600; }
+
+    .row { display: grid; gap: 8px; }
+    label { font-size: 13px; color: var(--muted); }
+    input[type="file"] { width: 100%; }
+
+    .range-row { display: grid; gap: 6px; }
+    .range-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+    input[type="range"] { width: 100%; }
+
+    .inline { display: flex; gap: 10px; align-items: center; }
+    .inline input[type="number"] { width: 90px; }
+
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      appearance: none; border: 1px solid #263141; background: #151b23; color: #e7eef7;
+      padding: 9px 12px; border-radius: 12px; font-weight: 600; cursor: pointer; transition: 120ms ease;
+    }
+    button:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(0,0,0,0.25); }
+    button.accent { border-color: #1d3344; background: linear-gradient(180deg, #13222e, #0f1a23); }
+    button.warn { border-color: #40252a; background: linear-gradient(180deg, #2a1216, #201014); color: #ffd6d6; }
+
+    .canvas-wrap { position: relative; overflow: hidden; border-radius: 16px; }
+    canvas { display: block; width: 100%; height: auto; background: #0a0f14; }
+
+    .status { padding: 10px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid #1f2732; }
+
+    .tips { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .small { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Motion Extraction</h1>
+    <div class="pill">Add blend of Original + Inverted (time‑shifted) Duplicate</div>
+  </header>
+
+  <main>
+    <section class="panel controls" id="controls">
+      <div class="row">
+        <h2>1) Load your video</h2>
+        <input id="file" type="file" accept="video/*" />
+        <div class="small">Works fully offline in your browser. Nothing is uploaded.</div>
+      </div>
+
+      <div class="row">
+        <h2>2) Timing</h2>
+        <div class="range-row">
+          <div class="range-head">
+            <span>Shift (duplicate ahead)</span>
+            <span><span id="delayLabel">100</span> ms</span>
+          </div>
+          <input id="delay" type="range" min="0" max="500" value="100" />
+        </div>
+        <div class="inline">
+          <label for="fps">Assumed FPS:</label>
+          <input id="fps" type="number" min="1" max="240" step="1" value="30" />
+          <span class="small">≈ <span id="framesLabel">3.0</span> frames</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <h2>3) Playback</h2>
+        <div class="btns">
+          <button id="play" class="accent">▶ Play</button>
+          <button id="pause">⏸ Pause</button>
+          <button id="stop" class="warn">⏹ Stop</button>
+        </div>
+        <div class="inline">
+          <label for="rate">Speed:</label>
+          <input id="rate" type="range" min="0.25" max="2" step="0.05" value="1" />
+          <span class="small" id="rateLabel">1.00×</span>
+        </div>
+        <div class="inline">
+          <label for="gamma">Gamma (display):</label>
+          <input id="gamma" type="range" min="0.5" max="2" step="0.05" value="1" />
+          <span class="small" id="gammaLabel">1.00</span>
+        </div>
+        <label class="inline"><input id="showOriginal" type="checkbox" /> Show tiny original preview</label>
+      </div>
+
+      <div class="row">
+        <h2>4) Export (optional)</h2>
+        <div class="btns">
+          <button id="rec">● Record Processed (WEBM)</button>
+          <a id="dl" download="motion_extraction.webm" style="display:none"><button>Download Recording</button></a>
+        </div>
+        <div class="small">Recording uses canvas capture; duration & size depend on your browser and hardware.</div>
+      </div>
+
+      <div class="row tips">
+        <strong>How it works:</strong> We render <em>0.5×Original(t)</em> and <em>0.5×Invert(Duplicate(t+Δ))</em> on top of each other using additive blending. Static areas cancel; moving areas light up.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="canvas-wrap">
+        <canvas id="out"></canvas>
+      </div>
+      <div class="status" id="status">Load a video to begin.</div>
+    </section>
+  </main>
+
+  <!-- Hidden working elements -->
+  <video id="v1" playsinline muted style="display:none"></video>
+  <video id="v2" playsinline muted style="display:none"></video>
+  <canvas id="tmp" style="display:none"></canvas>
+
+  <script>
+    const fileEl = document.getElementById('file');
+    const delayEl = document.getElementById('delay');
+    const delayLabel = document.getElementById('delayLabel');
+    const fpsEl = document.getElementById('fps');
+    const framesLabel = document.getElementById('framesLabel');
+
+    const playBtn = document.getElementById('play');
+    const pauseBtn = document.getElementById('pause');
+    const stopBtn = document.getElementById('stop');
+    const rateEl = document.getElementById('rate');
+    const rateLabel = document.getElementById('rateLabel');
+    const gammaEl = document.getElementById('gamma');
+    const gammaLabel = document.getElementById('gammaLabel');
+    const showOriginalEl = document.getElementById('showOriginal');
+
+    const recBtn = document.getElementById('rec');
+    const dlA = document.getElementById('dl');
+
+    const v1 = document.getElementById('v1'); // original at t
+    const v2 = document.getElementById('v2'); // duplicate at t+Δ
+
+    const out = document.getElementById('out');
+    const ctx = out.getContext('2d');
+
+    const tmp = document.getElementById('tmp');
+    const tctx = tmp.getContext('2d');
+
+    let rafId = null;
+    let recording = null;
+    let mediaRecorder = null;
+    let chunks = [];
+
+    function msToFrames(ms, fps) { return (ms / 1000) * fps; }
+
+    function updateLabels() {
+      delayLabel.textContent = delayEl.value;
+      const fps = parseFloat(fpsEl.value) || 30;
+      framesLabel.textContent = msToFrames(parseFloat(delayEl.value), fps).toFixed(1);
+      rateLabel.textContent = parseFloat(rateEl.value).toFixed(2) + '×';
+      gammaLabel.textContent = parseFloat(gammaEl.value).toFixed(2);
+    }
+
+    delayEl.addEventListener('input', updateLabels);
+    fpsEl.addEventListener('input', updateLabels);
+    rateEl.addEventListener('input', updateLabels);
+    gammaEl.addEventListener('input', updateLabels);
+    updateLabels();
+
+    function setStatus(msg) {
+      document.getElementById('status').textContent = msg;
+    }
+
+    // Load user video
+    fileEl.addEventListener('change', async (e) => {
+      stopAll();
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      [v1, v2].forEach(v => {
+        v.src = url; v.load(); v.pause(); v.currentTime = 0; v.playbackRate = parseFloat(rateEl.value) || 1;
+      });
+
+      await Promise.all([
+        new Promise(res => v1.onloadedmetadata = res),
+        new Promise(res => v2.onloadedmetadata = res)
+      ]);
+
+      // Size canvas to video
+      const w = v1.videoWidth || 1280; const h = v1.videoHeight || 720;
+      out.width = tmp.width = w; out.height = tmp.height = h;
+
+      // Offset duplicate ahead by Δ ms
+      const delayMs = parseFloat(delayEl.value) || 0;
+      const delaySec = Math.min((delayMs/1000), Math.max(0, (v2.duration || 0) - 0.01));
+      try { v2.currentTime = delaySec; } catch {}
+
+      setStatus(`Video loaded: ${w}×${h}. Shift = ${delayMs} ms.`);
+      draw();
+    });
+
+    // Playback controls
+    playBtn.addEventListener('click', () => { v1.play(); v2.play(); draw(); });
+    pauseBtn.addEventListener('click', () => { v1.pause(); v2.pause(); cancelAnimationFrame(rafId); rafId = null; });
+    stopBtn.addEventListener('click', stopAll);
+
+    function stopAll() {
+      [v1, v2].forEach(v => { try { v.pause(); v.currentTime = 0; } catch {} });
+      cancelAnimationFrame(rafId); rafId = null; setStatus('Stopped.');
+    }
+
+    rateEl.addEventListener('input', () => {
+      const r = parseFloat(rateEl.value) || 1;
+      v1.playbackRate = v2.playbackRate = r;
+    });
+
+    // Nudge v2 to maintain ~Δ ahead of v1
+    function resyncIfNeeded() {
+      const delaySec = (parseFloat(delayEl.value) || 0) / 1000;
+      const target = v1.currentTime + delaySec;
+      const err = (v2.currentTime || 0) - target;
+      if (Math.abs(err) > 0.06) { // > ~2 frames @30fps
+        try { v2.currentTime = Math.min(target, (v2.duration || target)); } catch {}
+      }
+    }
+
+    function draw() {
+      if (rafId) cancelAnimationFrame(rafId);
+      const loop = () => {
+        if (!v1.paused && !v1.ended) {
+          const gamma = parseFloat(gammaEl.value) || 1;
+          // Base layer: 50% Original(t)
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 0.5;
+          ctx.filter = gamma !== 1 ? `brightness(${1/gamma})` : 'none';
+          ctx.drawImage(v1, 0, 0, out.width, out.height);
+
+          // Top layer: 50% Invert(Duplicate(t+Δ)) with additive blend
+          ctx.globalCompositeOperation = 'lighter'; // additive
+          ctx.globalAlpha = 0.5;
+          ctx.filter = 'invert(1)';
+          ctx.drawImage(v2, 0, 0, out.width, out.height);
+
+          // Reset alpha and filter
+          ctx.globalAlpha = 1.0;
+          ctx.filter = 'none';
+
+          // Optional tiny original preview
+          if (showOriginalEl.checked) {
+            const w = Math.round(out.width * 0.25);
+            const h = Math.round(out.height * 0.25);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.drawImage(v1, 12, 12, w, h);
+            ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+            ctx.lineWidth = 2; ctx.strokeRect(12, 12, w, h);
+          }
+
+          resyncIfNeeded();
+        }
+        rafId = requestAnimationFrame(loop);
+      };
+      rafId = requestAnimationFrame(loop);
+    }
+
+    // Recording
+    recBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        recBtn.textContent = '● Record Processed (WEBM)';
+        return;
+      }
+      const stream = out.captureStream();
+      chunks = [];
+      mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+      mediaRecorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        dlA.href = url; dlA.style.display = 'inline-block';
+      };
+      mediaRecorder.start();
+      recBtn.textContent = '⏺ Recording… Click to stop';
+    });
+
+    // Update duplicate offset if slider changes during playback
+    delayEl.addEventListener('change', () => {
+      const delaySec = (parseFloat(delayEl.value) || 0) / 1000;
+      try { v2.currentTime = Math.min(v1.currentTime + delaySec, (v2.duration || Infinity)); } catch {}
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') { e.preventDefault(); if (v1.paused) { v1.play();}
+      if (e.key === 'o') showOriginalEl.checked = !showOriginalEl.checked;
+    }});
+  </script>
+</body>
+</html>
